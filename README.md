@@ -1,6 +1,6 @@
 # YouTube Tracklist to Spotify (Firefox MVP)
 
-**Version 0.1.3:** fixes timestamp detection when the first timestamp appears later in a line, such as `Trackliste 0:07 Artist - Track`. It retains v0.1.2 per-tab sessions and v0.1.1 explicit timestamp-range/Markdown-link parsing.
+**Version 0.1.6:** optionally save tracks to Spotify Liked Songs when adding them to a playlist. If you connected Spotify in an earlier version, choose **Reconnect Spotify** in the extension popup before using this option.
 
 A Firefox extension that detects timestamped DJ-set tracklists on the YouTube video currently open, shows the track corresponding to the current playback time, searches Spotify for it, and adds it to a user-selected playlist.
 
@@ -51,6 +51,7 @@ Requested scopes:
 - `playlist-read-private`
 - `playlist-modify-private`
 - `playlist-modify-public`
+- `user-library-modify` (to save tracks to Liked Songs when requested)
 
 ## Using it
 
@@ -60,6 +61,7 @@ Open a YouTube DJ set. A small panel appears at the lower-right of the page. Whe
 - current track timestamp and position in the tracklist
 - a button to add to the default Spotify playlist
 - an **Add current track to…** picker for one-off destinations or changing the default playlist
+- an **Add to liked songs** checkbox that also saves the track to Liked Songs when either playlist add succeeds
 
 The playlist list is cached for 15 minutes and can be refreshed from the card or popup. The card can be moved by its top edge and resized from any corner.
 

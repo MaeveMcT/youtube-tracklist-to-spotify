@@ -430,6 +430,7 @@
       <div class="tts-detail"></div>
       <button class="tts-add" disabled>Add current track</button>
       <button class="tts-add-to" disabled>Add current track to…</button>
+      <label class="tts-liked-songs"><input type="checkbox"> Add to liked songs</label>
       <div class="tts-playlist-picker" hidden>
         <label for="tts-playlist-select">Spotify playlist</label>
         <div class="tts-playlist-row">
@@ -584,7 +585,7 @@
           : "Add current track to Spotify";
   }
 
-  async function addMatchedTrack(match, feedback, allowDuplicate = false) {
+  async function addMatchedTrack(match, feedback, addToLikedSongs: boolean, allowDuplicate = false) {
     const actionButton = match.defaultDestination || !match.playlistId
       ? state.addBtn
       : state.playlistAddBtn;
@@ -594,6 +595,7 @@
       type: "spotify:add-track",
       uri: match.uri,
       allowDuplicate,
+      addToLikedSongs,
       playlistId: match.playlistId || undefined,
       playlistName: match.playlistName || undefined
     });
@@ -610,7 +612,10 @@
       actionButton.disabled = false;
       return;
     }
-    feedback.textContent = `✓ Added ${match.artists} — ${match.name} to ${added.playlistName}`;
+    const confirmation = `Added ${match.artists} — ${match.name} to ${added.playlistName}`;
+    feedback.textContent = added.likedError
+      ? `⚠ ${confirmation}, but could not save to Liked Songs: ${added.likedError}`
+      : `✓ ${confirmation}${added.liked ? " and Liked Songs" : ""}`;
     state.addedFeedbackTrackRaw = state.currentTrack.raw;
     state.pendingMatch = null;
     state.pendingDuplicate = null;
@@ -619,20 +624,22 @@
   }
 
   async function addCurrentTrack(destination = null) {
-    const feedback = state.panel.querySelector(".tts-feedback");
+    const panel: HTMLElement = state.panel;
+    const feedback = panel.querySelector(".tts-feedback");
     const t = state.currentTrack;
     if (!t) return;
     const actionButton = destination ? state.playlistAddBtn : state.addBtn;
+    const addToLikedSongs = panel.querySelector<HTMLInputElement>(".tts-liked-songs input")?.checked ?? false;
     try {
       const targetsDestination = pending => destination
         ? pending?.playlistId === destination.id
         : pending?.defaultDestination || !pending?.playlistId;
       if (state.pendingDuplicate?.trackRaw === t.raw && targetsDestination(state.pendingDuplicate)) {
-        await addMatchedTrack(state.pendingDuplicate, feedback, true);
+        await addMatchedTrack(state.pendingDuplicate, feedback, addToLikedSongs, true);
         return;
       }
       if (state.pendingMatch?.trackRaw === t.raw && targetsDestination(state.pendingMatch)) {
-        await addMatchedTrack(state.pendingMatch, feedback);
+        await addMatchedTrack(state.pendingMatch, feedback, addToLikedSongs);
         return;
       }
       state.pendingMatch = null;
@@ -652,7 +659,7 @@
         actionButton.disabled = false;
         return;
       }
-      await addMatchedTrack(targetedMatch, feedback);
+      await addMatchedTrack(targetedMatch, feedback, addToLikedSongs);
     } catch (err) {
       state.pendingMatch = null;
       state.pendingDuplicate = null;

@@ -164,7 +164,9 @@ test("offers to add a low-confidence Spotify match anyway", async () => {
 
     button.click();
     await new Promise(resolve => dom.window.setTimeout(resolve, 0));
-    assert.equal(messages.find(message => message.type === "spotify:add-track")?.uri, "spotify:track:low");
+    const added = messages.find(message => message.type === "spotify:add-track");
+    assert.equal(added?.uri, "spotify:track:low");
+    assert.equal(added?.addToLikedSongs, false);
     assert.match(dom.window.document.querySelector(".tts-feedback").textContent, /Added Possible Artist/);
 
     video.currentTime = 61;
@@ -202,6 +204,7 @@ test("adds to a chosen playlist and changes the default from the card", async ()
         };
         if (message.type === "spotify:add-track") return {
           ok: true, duplicate: false, playlistId: message.playlistId, playlistName: message.playlistName,
+          liked: message.addToLikedSongs,
         };
         return { ok: true };
       },
@@ -218,12 +221,18 @@ test("adds to a chosen playlist and changes the default from the card", async ()
     const select = dom.window.document.querySelector("#tts-playlist-select");
     select.value = "playlist-2";
     select.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    const checkbox = dom.window.document.querySelector('#tts-panel input[type="checkbox"]');
+    assert.equal(checkbox.checked, false);
+    assert.equal(checkbox.labels[0].textContent.trim(), "Add to liked songs");
+    checkbox.click();
     dom.window.document.querySelector(".tts-add-selected").click();
     await new Promise(resolve => dom.window.setTimeout(resolve, 0));
 
     const addMessage = messages.find(message => message.type === "spotify:add-track");
     assert.equal(addMessage.playlistId, "playlist-2");
     assert.equal(addMessage.playlistName, "Friday Set");
+    assert.equal(addMessage.addToLikedSongs, true);
+    assert.match(dom.window.document.querySelector(".tts-feedback").textContent, /to Friday Set and Liked Songs/);
 
     dom.window.document.querySelector(".tts-set-default").click();
     await new Promise(resolve => dom.window.setTimeout(resolve, 0));
@@ -255,7 +264,7 @@ test("requires confirmation before adding a duplicate track", async () => {
         if (message.type === "spotify:add-track") {
           addMessages.push(message);
           return message.allowDuplicate
-            ? { ok: true, duplicate: false, playlistName: "DJ Sets" }
+            ? { ok: true, duplicate: false, playlistName: "DJ Sets", likedError: "Spotify API error 403" }
             : { ok: false, duplicate: true, playlistName: "DJ Sets" };
         }
         return { ok: true };
@@ -275,10 +284,13 @@ test("requires confirmation before adding a duplicate track", async () => {
     assert.match(dom.window.document.querySelector(".tts-feedback").textContent, /already in DJ Sets/);
     assert.equal(addMessages[0].allowDuplicate, false);
 
+    dom.window.document.querySelector('#tts-panel input[type="checkbox"]').click();
     button.click();
     await new Promise(resolve => dom.window.setTimeout(resolve, 0));
     assert.equal(addMessages[1].allowDuplicate, true);
-    assert.match(dom.window.document.querySelector(".tts-feedback").textContent, /✓ Added/);
+    assert.equal(addMessages[1].addToLikedSongs, true);
+    assert.match(dom.window.document.querySelector(".tts-feedback").textContent,
+      /Added .* to DJ Sets, but could not save to Liked Songs/);
   } finally {
     dom.window.close();
   }

@@ -8,7 +8,7 @@ The extension processes timestamped text visible on supported YouTube video page
 
 The extension uses Spotify OAuth. The Spotify client ID, OAuth access/refresh tokens, and selected playlist are stored locally using Firefox extension storage. Authentication tokens are sent only to Spotify to authorize API requests. No Spotify client secret is requested or stored.
 
-The extension declares `authenticationInfo` and `websiteContent` data-collection categories because authentication tokens and artist/title text must be transmitted to Spotify for its user-requested authentication, search, and playlist features. The artist/title text is classified as website content because it is extracted from YouTube rather than entered into a browser or search engine. Spotify handles data under its [privacy policy](https://www.spotify.com/legal/privacy-policy/).
+The extension declares `authenticationInfo` and `websiteContent` data-collection categories because authentication tokens and artist/title text must be transmitted to Spotify for its user-requested authentication, search, and playlist features. If the user checks **Add to liked songs**, the extension also sends the matched track's Spotify URI to Spotify to save it to the user's Liked Songs. The artist/title text is classified as website content because it is extracted from YouTube rather than entered into a browser or search engine. Spotify handles data under its [privacy policy](https://www.spotify.com/legal/privacy-policy/).
 
 ## Retention and sharing
 

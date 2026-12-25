@@ -1,10 +1,12 @@
 const SPOTIFY_ACCOUNTS = "https://accounts.spotify.com";
 const SPOTIFY_API = "https://api.spotify.com/v1";
 const PLAYLIST_CACHE_MAX_AGE_MS = 15 * 60 * 1000;
+const LIKED_SONGS_SCOPE = "user-library-modify";
 const SCOPES = [
   "playlist-read-private",
   "playlist-modify-private",
-  "playlist-modify-public"
+  "playlist-modify-public",
+  LIKED_SONGS_SCOPE
 ].join(" ");
 
 const tabSessions = new Map();
@@ -30,7 +32,8 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
       message.uri,
       Boolean(message.allowDuplicate),
       message.playlistId,
-      message.playlistName
+      message.playlistName,
+      message.addToLikedSongs === true
     );
     case "spotify:get-redirect-uri": return { redirectUri: browser.identity.getRedirectURL() };
     default: return undefined;
@@ -145,10 +148,11 @@ async function spotifyLogout() {
   return { ok: true };
 }
 
-async function saveTokens(body, oldRefreshToken = null) {
+async function saveTokens(body, previousTokens?: { refresh_token?: string; scope?: string }) {
   const tokens = {
     access_token: body.access_token,
-    refresh_token: body.refresh_token || oldRefreshToken,
+    refresh_token: body.refresh_token || previousTokens?.refresh_token || null,
+    scope: body.scope ?? previousTokens?.scope ?? "",
     expires_at: Date.now() + Math.max(30, Number(body.expires_in || 3600) - 60) * 1000
   };
   await browser.storage.local.set({ spotifyTokens: tokens });
@@ -172,7 +176,7 @@ async function getAccessToken() {
   });
   const body = await res.json();
   if (!res.ok) throw new Error(body.error_description || body.error || "Could not refresh Spotify session.");
-  const updated = await saveTokens(body, spotifyTokens.refresh_token);
+  const updated = await saveTokens(body, spotifyTokens);
   return updated.access_token;
 }
 
@@ -318,11 +322,25 @@ async function playlistContainsTrack(playlistId, uri) {
   return false;
 }
 
-async function addTrack(uri, allowDuplicate = false, requestedPlaylistId = null, requestedPlaylistName = null) {
-  const stored = await browser.storage.local.get(["spotifyPlaylistId", "spotifyPlaylistName"]);
+async function addTrack(
+  uri: unknown,
+  allowDuplicate = false,
+  requestedPlaylistId: unknown = null,
+  requestedPlaylistName: unknown = null,
+  addToLikedSongs = false
+) {
+  const stored = await browser.storage.local.get(["spotifyPlaylistId", "spotifyPlaylistName", "spotifyTokens"]);
   const playlistId = String(requestedPlaylistId || stored.spotifyPlaylistId || "");
   if (!playlistId) throw new Error("Choose a default Spotify playlist on the card first.");
-  if (!uri) throw new Error("No Spotify track selected.");
+  if (typeof uri !== "string" || !/^spotify:track:[a-zA-Z0-9]+$/.test(uri)) {
+    throw new Error("No Spotify track selected.");
+  }
+  if (addToLikedSongs) {
+    const scope: unknown = stored.spotifyTokens?.scope;
+    if (typeof scope !== "string" || !scope.split(/\s+/).includes(LIKED_SONGS_SCOPE)) {
+      throw new Error("Open the extension popup and choose Reconnect Spotify to enable Liked Songs, or uncheck Add to liked songs.");
+    }
+  }
   const playlistName = String(requestedPlaylistName || (requestedPlaylistId ? "" : stored.spotifyPlaylistName) || "playlist");
   if (!allowDuplicate && await playlistContainsTrack(playlistId, uri)) {
     return { ok: false, duplicate: true, playlistId, playlistName };
@@ -331,7 +349,16 @@ async function addTrack(uri, allowDuplicate = false, requestedPlaylistId = null,
     method: "POST",
     body: JSON.stringify({ uris: [uri] })
   });
-  return { ok: true, duplicate: false, playlistId, playlistName };
+  const added = { ok: true, duplicate: false, playlistId, playlistName };
+  if (!addToLikedSongs) return added;
+
+  try {
+    const params = new URLSearchParams({ uris: uri });
+    await spotifyFetch(`/me/library?${params}`, { method: "PUT" });
+    return { ...added, liked: true };
+  } catch (err) {
+    return { ...added, liked: false, likedError: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 function randomString(length) {
